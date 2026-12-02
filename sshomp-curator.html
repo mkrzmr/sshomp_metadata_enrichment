@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en" data-env="prod" data-test>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SSHOMP curator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a moderator's workbench: exact, quiet, never ambiguous about which server it writes to
+   IDEA: a precision instrument panel; the environment switch is the master key
+   PICTURE: the ranked batch table, each row a score gauge with its gaps and proposed fixes
+   COLOUR and TYPE: aluminium ground, black ink, orange #ff4f00 marks production, blue marks stage; Geist
+   LAYOUT: environment bar, three setup cards, batch controls, table, sticky review dock */
+:root{color-scheme:light dark;
+--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#eceef1);
+--mute:light-dark(#5b5f66,#9aa0a8);--line:light-dark(#cfd2d6,#2e3136);--soft:light-dark(#dfe1e4,#25282c);
+--prod:#ff4f00;--stage:#2f6fde;--ok:light-dark(#17804a,#4fc98a);--bad:light-dark(#c4261d,#ff7a70);--warn:light-dark(#a35b00,#f2b350);
+--env:var(--prod)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-env=stage]{--env:var(--stage)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3{margin:0;font-weight:600;line-height:1.15}
+h1{font-size:20px}h2{font-size:17px}h3{font-size:14px}
+a{color:inherit;text-underline-offset:2px}
+.mono,code,pre{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px}
+.mute{color:var(--mute)}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:14px max(4vw,16px);background:var(--panel);border-bottom:1px solid var(--line)}
+.top .brand{display:flex;flex-direction:column;margin-right:auto}
+.top .brand span{font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--bg)}
+.seg button{border:0;background:none;color:var(--mute);font:500 14px Geist,sans-serif;padding:8px 16px;border-radius:7px;min-height:38px;cursor:pointer}
+.seg button[aria-checked=true]{background:var(--env);color:#fff}
+.who{font-size:13px;color:var(--mute);max-width:280px}
+.who b{color:var(--ink);font-weight:500}
+.strip{background:var(--env);color:#fff;padding:7px max(4vw,16px);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.strip b{font-weight:600}
+:root[data-test] .strip{background:repeating-linear-gradient(135deg,#34373c 0 14px,#2a2d31 14px 28px);color:#f2f3f5}
+.testsw{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px}
+:root[data-test] .testsw{border-color:var(--ink)}
+.band{padding:22px max(4vw,16px) 0}
+.setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card h3 .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--panel);font-size:12px;margin-right:8px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+input[type=text],input[type=password],input:not([type]),select{font:15px Geist,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;width:100%}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--env);flex:none}
+input[type=file]{font-size:13px;color:var(--mute)}
+button.b{font:500 14px Geist,sans-serif;border:1px solid var(--ink);background:var(--ink);color:var(--panel);border-radius:8px;padding:9px 16px;min-height:40px;cursor:pointer;white-space:nowrap}
+button.b.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.b.env{background:var(--env);border-color:var(--env);color:#fff}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button.l{border:0;background:none;color:var(--mute);font:13px Geist,sans-serif;text-decoration:underline;cursor:pointer;padding:4px}
+:focus-visible{outline:2px solid var(--env);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.msg{margin:0;font-size:13px;color:var(--mute)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+details>summary{cursor:pointer;font-size:13px;color:var(--mute)}
+details[open]>summary{margin-bottom:8px}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin-top:12px}
+.batchnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.batchnav .lbl{font-weight:500;margin-right:auto}
+.prog{height:4px;background:var(--soft);border-radius:2px;overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--env);transition:width .2s}
+.tablewrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:14px}
+table{width:100%;border-collapse:collapse}
+th{font:500 12px Geist,sans-serif;color:var(--mute);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.it{cursor:pointer}tr.it:hover td{background:var(--soft)}
+tr.it.open td{background:var(--soft);border-bottom-color:transparent}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gauge{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.gauge .bar{width:64px;height:6px;border-radius:3px;background:var(--soft);overflow:hidden;flex:none}
+.gauge .bar i{display:block;height:100%;background:var(--ink)}
+.gauge .to{color:var(--ok);font-weight:600}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.st{font-size:13px;white-space:nowrap}.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st.warn{color:var(--warn)}
+.det td{background:var(--soft)}
+.det .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:18px}
+.det p.desc{margin:0 0 8px;font-size:14px;max-width:70ch}
+.det .links{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.gaps{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.gap{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+.gap.man{color:var(--mute);border-style:dashed}
+.sugs{display:flex;flex-direction:column;gap:6px}
+.sug{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.sug.done{opacity:.55}
+.sug .f{font-size:12px;color:var(--mute)}
+.sug .v{font-weight:500;overflow-wrap:anywhere}
+.sug .v input{min-height:32px;padding:4px 8px;font-size:14px}
+.sug .why{grid-column:2/4;font-size:12px;color:var(--mute)}
+.sug .meta{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.conf-high{border-color:var(--ok);color:var(--ok)}.conf-low{border-style:dashed}.new{border-color:var(--warn);color:var(--warn)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;max-height:360px;margin:8px 0 0;white-space:pre-wrap}
+.review{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:6px}
+.review ul{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.review li{border-bottom:1px solid var(--line);padding-bottom:8px}
+.confirm{margin-top:12px;padding:12px 14px;border-radius:10px;border:2px solid var(--env);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.confirm p{margin:0;margin-right:auto;max-width:70ch}
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:3px solid var(--env);padding:12px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:5}
+.dock .sum{margin-right:auto;font-size:14px}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+.log pre{max-height:280px}
+@media(max-width:800px){.det .grid{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tr.det td{padding-inline-start:12px}.stack tr.det td::before{display:none}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>SSHOMP curator</h1><span class="mute">Fills recommended metadata on the lowest-scoring Marketplace items</span></div>
+  <div class="seg" role="radiogroup" aria-label="Marketplace environment" id="envSeg">
+    <button role="radio" data-env="prod" aria-checked="true">Production</button>
+    <button role="radio" data-env="stage" aria-checked="false">Stage</button>
+  </div>
+  <label class="chk testsw" title="Blocks every write request to the Marketplace and simulates it instead"><input type="checkbox" id="testMode" checked>Test mode</label>
+  <div class="who" id="who">Not signed in</div>
+</header>
+<div class="strip" id="strip"></div>
+
+<main>
+<section class="band setup">
+  <div class="card">
+    <h3><span class="n">1</span>Marketplace token</h3>
+    <label>Bearer token<input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="Bearer eyJ…"></label>
+    <details><summary>Sign in with username and password instead</summary>
+      <div class="row"><input id="user" placeholder="Username" autocomplete="username"><input id="pass" type="password" placeholder="Password" autocomplete="current-password"><button class="b ghost" id="btnSignin">Get token</button></div>
+    </details>
+    <div class="row"><button class="b" id="btnVerify">Verify token</button></div>
+    <p class="msg" id="tokMsg">Needed only for writing. The token stays in this tab and is cleared when you switch environment.</p>
+  </div>
+  <div class="card">
+    <h3><span class="n">2</span>sshompitor scores</h3>
+    <label>GitHub repository<input id="repo" value="SSHOC/sshompitor" spellcheck="false"></label>
+    <div class="row"><button class="b" id="btnSnap">Load latest scores</button></div>
+    <label>Or open a full_items_MDcheck_*.json file<input type="file" id="snapFile" accept=".json,application/json"></label>
+    <p class="msg" id="snapMsg">Ranking comes from the weekly production snapshot; item data is always fetched live from the selected environment.</p>
+  </div>
+  <div class="card">
+    <h3><span class="n">3</span>Suggestion sources</h3>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="srcGh" checked>GitHub</label>
+      <label class="chk"><input type="checkbox" id="srcDoi" checked>Crossref / DataCite</label>
+      <label class="chk"><input type="checkbox" id="srcText" checked>Vocabulary text match</label>
+      <label class="chk"><input type="checkbox" id="srcAi" checked>GWDG Chat AI</label>
+    </div>
+    <label>Chat AI endpoint<input id="aiBase" value="https://chat-ai.academiccloud.de/v1" spellcheck="false"></label>
+    <label>Chat AI API key (SAIA)<input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Your SAIA key"></label>
+    <div class="row">
+      <label style="flex:1 1 220px">Model<input id="aiModel" list="aiModels" value="mistral-large-3-675b-instruct-2512" spellcheck="false" autocomplete="off"></label>
+      <datalist id="aiModels"></datalist>
+      <label style="flex:0 0 120px">Items per request<select id="aiPer"><option>1</option><option>3</option><option selected>5</option><option>8</option><option>10</option></select></label>
+    </div>
+    <div class="row"><button class="b ghost" id="btnModels">Check key &amp; models</button><label class="chk"><input type="checkbox" id="aiRemember">Remember key in this browser</label></div>
+    <p class="msg" id="aiMsg">Runs on GWDG's hosted models; item texts go to the model you pick. Several items share one request to save quota.</p>
+    <label>GitHub token (optional, lifts the 60 requests/hour limit)<input id="ghTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Batch</h2>
+  <div class="ctrl">
+    <label>Item category<select id="fCat"><option value="">All categories</option></select></label>
+    <label>Rank by<select id="fRank">
+      <option value="overall">Overall score (lowest first)</option>
+      <option value="Categorisation Metadata">Gaps in categorisation</option>
+      <option value="Access Metadata">Gaps in access (license)</option>
+      <option value="Technical Metadata">Gaps in technical</option>
+      <option value="Bibliographic metadata">Gaps in bibliographic</option>
+      <option value="Context Metadata">Gaps in context</option>
+      <option value="Generic Metadata">Gaps in generic</option>
+    </select></label>
+    <label>Only items missing<select id="fField"><option value="">Any field</option></select></label>
+    <label>Source<select id="fSrc"><option value="">All sources</option></select></label>
+    <label class="chk"><input type="checkbox" id="fDone" checked>Skip items already written here</label>
+  </div>
+  <div class="batchnav">
+    <span class="lbl" id="batchLbl">Load scores to start</span>
+    <button class="b ghost" id="bPrev" aria-label="Previous batch">‹ Prev</button>
+    <button class="b ghost" id="bNext" aria-label="Next batch">Next ›</button>
+    <button class="b env" id="bRun" disabled>Fetch &amp; suggest</button>
+    <button class="b ghost" id="bStop" hidden>Stop</button>
+  </div>
+  <div class="prog"><i id="prog"></i></div>
+  <p class="msg" id="runMsg" style="margin-top:6px"></p>
+  <div class="tablewrap">
+    <table class="stack" id="tbl">
+      <thead><tr><th>Item</th><th>Type</th><th>Score</th><th>Missing</th><th>Proposed</th><th>Status</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+    <div class="empty" id="empty">No scores loaded yet. Load the latest sshompitor scores above.</div>
+  </div>
+</section>
+
+<section class="band" id="reviewBand" hidden>
+  <h2>Review and write</h2>
+  <div class="review">
+    <div class="row">
+      <span id="revSum" style="margin-right:auto"></span>
+      <button class="b env" id="bWrite">Write…</button>
+    </div>
+    <div id="confirm"></div>
+    <ul id="revList"></ul>
+  </div>
+</section>
+
+<section class="band log">
+  <details><summary>Session log</summary>
+    <div class="row"><button class="b ghost" id="bCopyLog">Copy log</button><span class="msg" id="copyMsg"></span></div>
+    <pre id="log"></pre>
+  </details>
+</section>
+</main>
+
+<footer class="dock">
+  <span class="sum" id="dockSum">No changes selected</span>
+  <button class="b env" id="bReview" disabled>Review &amp; write</button>
+</footer>
+
+<script>
+{
+/* ---------- constants ---------- */
+const ENVS={
+  prod:{label:'Production',api:'https://marketplace-api.sshopencloud.eu',mp:'https://marketplace.sshopencloud.eu'},
+  stage:{label:'Stage',api:'https://sshoc-marketplace-api-stage.acdh-dev.oeaw.ac.at',mp:'https://sshoc-marketplace-stage.acdh-dev.oeaw.ac.at'}
+};
+const CAT_PATH={'tool-or-service':'tools-services','training-material':'training-materials',publication:'publications',dataset:'datasets',workflow:'workflows'};
+const CAT_LABEL={'tool-or-service':'Tool','training-material':'Training material',publication:'Publication',dataset:'Dataset',workflow:'Workflow'};
+const G='Generic Metadata',C='Categorisation Metadata',X='Context Metadata',A='Access Metadata',T='Technical Metadata',B='Bibliographic metadata';
+const GEN=['label','description','contributors','accessibleAt','externalIds','media','thumbnail','relatedItems'];
+const CATF=['activity','keyword','discipline','language','intended-audience','resource-category'];
+const PROFILE={ /* mirrors sshmarketplacelib.helper.validate_metadata */
+  'tool-or-service':{[G]:GEN,[C]:CATF,[X]:['see-also'],[A]:['license'],[T]:['technology-readiness-level','version']},
+  'training-material':{[G]:GEN,[C]:CATF,[X]:['see-also'],[A]:['license']},
+  publication:{[G]:GEN,[C]:['activity','keyword','discipline','language','resource-category'],[X]:['see-also'],[A]:['license'],[B]:['publication-type','publisher','publication-place','year','journal','conference','volume','issue','pages']},
+  dataset:{[G]:GEN,[C]:['activity','keyword','discipline','language','resource-category'],[X]:['see-also'],[A]:['license'],[B]:['publisher','year']},
+  workflow:{[G]:GEN.filter(f=>f!=='accessibleAt'),[C]:['activity','keyword','discipline','language','standard','resource-category'],[X]:['see-also'],[A]:['license']}
+};
+const VOCAB_OF={activity:'tadirah2',discipline:'discipline','intended-audience':'audience','resource-category':'eosc-resource-category','technology-readiness-level':'eosc-technology-readiness-level',license:'software-license','publication-type':'publication-type',keyword:'sshoc-keyword'};
+const AI_FIELDS=['activity','keyword','discipline','language','intended-audience','resource-category','technology-readiness-level','license','publication-type'];
+const AUTO_FIELDS=new Set([...AI_FIELDS,'externalIds','version','see-also','publisher','year','journal','conference','volume','issue','pages']);
+const SINGLE=new Set(['technology-readiness-level','version','year','publisher','publication-type','journal','conference','volume','issue','pages','publication-place']);
+const BATCH=100, CONF_RANK={low:0,medium:1,high:2};
+const STOP=new Set(['data','tool','tools','text','research','service','services','software','analysis','online','digital','information','project','language','access','search','model','web','open','social','policy','users','system','study','studies','methods','method','based','using','different','general','other','about','public','science','sciences','humanities']);
+
+/* ---------- state ---------- */
+const S={test:true,env:'prod',token:'',user:null,rows:[],snapLabel:'',off:0,items:new Map(),vc:{},lang:new Map(),gh:new Map(),
+  open:new Set(),log:[],running:false,stop:false,aiErr:'',quota:null,noJsonMode:false,models:null,ghLimited:false,confirming:false,sid:0};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const env=()=>ENVS[S.env];
+const doneKey=()=>'sshompCurator.done.'+S.env;
+const doneSet=()=>{try{return new Set(JSON.parse(ls.get(doneKey())||'[]'))}catch(e){return new Set()}};
+const markDone=pid=>{const d=doneSet();d.add(pid);ls.set(doneKey(),JSON.stringify([...d]))};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const nonEmpty=v=>v!=null&&(typeof v==='string'?v.trim()!=='':Array.isArray(v)?v.length>0:typeof v==='object'?Object.keys(v).length>0:v!==false);
+
+function log(method,url,status,note){
+  S.log.push(`${new Date().toISOString().slice(11,19)}  ${env().label.padEnd(10)} ${method.padEnd(6)} ${status} ${url}${note?'  — '+note:''}`);
+  $('log').textContent=S.log.join('\n');
+}
+
+async function getJSON(url,opt={}){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),opt.timeout||45000);
+  try{
+    const r=await fetch(url,{method:opt.method||'GET',headers:opt.headers||{},body:opt.body,signal:ctl.signal});
+    let data=null;const txt=await r.text();try{data=txt?JSON.parse(txt):null}catch(e){data=txt}
+    return {ok:r.ok,status:r.status,data,headers:r.headers};
+  }catch(e){return {ok:false,status:0,data:String(e.message||e),headers:new Headers()}}
+  finally{clearTimeout(t)}
+}
+const bearer=()=>S.token?(/^bearer /i.test(S.token)?S.token:'Bearer '+S.token):'';
+/* Test mode: every non-GET request to the Marketplace except sign-in is answered here and never sent. */
+function mp(path,{method='GET',body,auth=false}={}){
+  if(S.test&&method!=='GET'&&path!=='/api/auth/sign-in')
+    return Promise.resolve({ok:true,status:200,simulated:true,headers:new Headers(),data:method==='PUT'?{...body,status:'not saved (test mode)'}:body});
+  const h={Accept:'application/json'};
+  if(body!==undefined)h['Content-Type']='application/json';
+  if(auth&&S.token)h.Authorization=bearer();
+  return getJSON(env().api+path,{method,headers:h,body:body!==undefined?JSON.stringify(body):undefined});
+}
+async function pool(list,n,fn){
+  let i=0;const run=async()=>{while(i<list.length&&!S.stop){const k=i++;await fn(list[k],k)}};
+  await Promise.all(Array.from({length:Math.min(n,list.length)},run));
+}
+
+/* ---------- environment ---------- */
+function setEnv(e){
+  if(S.running)return;
+  S.env=e;document.documentElement.dataset.env=e;
+  for(const b of $('envSeg').children)b.setAttribute('aria-checked',String(b.dataset.env===e));
+  S.token='';S.user=null;$('tok').value='';S.items=new Map();S.open.clear();S.confirming=false;S.doneSnap=null;
+  $('tokMsg').className='msg';$('tokMsg').textContent='Environment changed: paste a token for '+ENVS[e].label+' to write.';
+  renderStrip();renderAll();
+}
+function renderStrip(){
+  const e=env(),host=e.api.replace('https://','');
+  if(S.test){$('strip').innerHTML=`<span><b>Test mode</b> · reading ${esc(e.label)} (${esc(host)}); writes are simulated and logged, nothing is sent.</span>`;}
+  else $('strip').innerHTML=`<span>Reading and writing <b>${esc(e.label)}</b> · ${esc(host)}</span>`+
+    (S.env==='stage'?'<span>Ranking still comes from the production snapshot; items that do not exist on stage are skipped.</span>':'<span>Changes made here are live on the public Marketplace.</span>');
+  $('who').innerHTML=S.user?`<b>${esc(S.user.displayName||S.user.username)}</b> · ${esc(S.user.role)} on ${esc(e.label)}`:'Not signed in';
+}
+
+/* ---------- token ---------- */
+async function verify(){
+  S.token=$('tok').value.trim();
+  if(!S.token){$('tokMsg').className='msg bad';$('tokMsg').textContent='Paste a token first.';return}
+  $('tokMsg').className='msg';$('tokMsg').textContent='Checking…';
+  const r=await mp('/api/auth/me',{auth:true});
+  if(r.ok&&r.data&&r.data.username){
+    S.user=r.data;const mod=/moderator|administrator/.test(r.data.role||'');
+    $('tokMsg').className='msg ok';
+    $('tokMsg').textContent=`Signed in as ${r.data.username} (${r.data.role}).`+(mod?'':' Edits from non-moderator accounts may wait for moderation.');
+  }else{S.user=null;$('tokMsg').className='msg bad';$('tokMsg').textContent=`Token rejected by ${env().label} (HTTP ${r.status}).`}
+  renderStrip();renderDock();
+}
+async function signin(){
+  const username=$('user').value.trim(),password=$('pass').value;
+  if(!username||!password)return;
+  $('tokMsg').className='msg';$('tokMsg').textContent='Signing in…';
+  const r=await mp('/api/auth/sign-in',{method:'POST',body:{username,password}});
+  const tok=r.headers.get('Authorization');
+  if(r.ok&&tok){$('tok').value=tok;$('pass').value='';await verify()}
+  else{$('tokMsg').className='msg bad';$('tokMsg').textContent=`Sign-in failed (HTTP ${r.status}). Accounts that log in through an identity provider need a copied token instead.`}
+}
+
+/* ---------- snapshot ---------- */
+async function loadSnapshot(){
+  const repo=$('repo').value.trim().replace(/^https:\/\/github.com\//,'').replace(/\/$/,'');
+  $('snapMsg').className='msg';$('snapMsg').textContent='Looking up the newest score file…';
+  const r=await getJSON(`https://api.github.com/repos/${repo}/contents/data/processed`,{headers:{Accept:'application/vnd.github+json'}});
+  if(!r.ok||!Array.isArray(r.data)){$('snapMsg').className='msg bad';$('snapMsg').textContent=`Could not list ${repo}/data/processed (HTTP ${r.status}). Open the JSON file instead.`;return}
+  const files=r.data.map(f=>({f,ts:+((f.name.match(/^full_items_MDcheck_(\d+)\.json$/)||[])[1]||0)})).filter(x=>x.ts).sort((a,b)=>b.ts-a.ts);
+  if(!files.length){$('snapMsg').className='msg bad';$('snapMsg').textContent='No full_items_MDcheck file found.';return}
+  const {f,ts}=files[0];
+  $('snapMsg').textContent=`Downloading ${f.name}…`;
+  const d=await getJSON(f.download_url,{timeout:120000});
+  if(!d.ok||!Array.isArray(d.data)){$('snapMsg').className='msg bad';$('snapMsg').textContent=`Download failed (HTTP ${d.status}).`;return}
+  setRows(d.data,`${repo} · snapshot of ${new Date(ts*1000).toISOString().slice(0,10)}`);
+}
+function setRows(data,label){
+  const seen=new Set(); /* the snapshot can list a persistentId more than once */
+  S.rows=data.filter(r=>r&&r.persistentId&&CAT_PATH[r.category]&&!seen.has(r.persistentId)&&seen.add(r.persistentId)).map(r=>({pid:r.persistentId,label:r.label||r.persistentId,cat:r.category,score:+r.score||0,missing:r.missing_fields||[],src:r['source.label']||''}));
+  S.snapLabel=label;S.off=0;S.doneSnap=null;
+  const cats=[...new Set(S.rows.map(r=>r.cat))].sort();
+  $('fCat').innerHTML='<option value="">All categories</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(CAT_LABEL[c]||c)}</option>`).join('');
+  const fc={};for(const r of S.rows)for(const m of r.missing)fc[m]=(fc[m]||0)+1;
+  $('fField').innerHTML='<option value="">Any field</option>'+Object.entries(fc).sort((a,b)=>b[1]-a[1]).map(([m,n])=>`<option value="${esc(m)}">${esc(m.split('::')[1])} · ${n}</option>`).join('');
+  const sc={};for(const r of S.rows)if(r.src)sc[r.src]=(sc[r.src]||0)+1;
+  $('fSrc').innerHTML='<option value="">All sources</option>'+Object.entries(sc).sort((a,b)=>b[1]-a[1]).map(([s,n])=>`<option value="${esc(s)}">${esc(s)} · ${n}</option>`).join('');
+  $('snapMsg').className='msg ok';$('snapMsg').textContent=`${S.rows.length.toLocaleString()} items scored · ${label}`;
+  renderAll();
+}
+
+/* ---------- ranking ---------- */
+function ranked(){
+  const cat=$('fCat').value,src=$('fSrc').value,fld=$('fField').value,by=$('fRank').value,done=$('fDone').checked?(S.doneSnap||=doneSet()):new Set();
+  let r=S.rows.filter(x=>x.score<100&&(!cat||x.cat===cat)&&(!src||x.src===src)&&(!fld||x.missing.includes(fld))&&!done.has(x.pid));
+  if(by==='overall')r.sort((a,b)=>a.score-b.score||b.missing.length-a.missing.length);
+  else{const k=x=>x.missing.filter(m=>m.startsWith(by+'::')).length;r=r.filter(x=>k(x)>0).sort((a,b)=>k(b)-k(a)||a.score-b.score)}
+  return r;
+}
+const batchRows=()=>ranked().slice(S.off,S.off+BATCH);
+
+/* ---------- vocabularies ---------- */
+async function loadVocab(code){
+  const first=await mp(`/api/vocabularies/${code}?perpage=100&page=1`);
+  if(!first.ok)throw new Error(`vocabulary ${code}: HTTP ${first.status}`);
+  let list=first.data.conceptResults.concepts;const pages=first.data.conceptResults.pages;
+  const rest=[];for(let p=2;p<=pages;p++)rest.push(p);
+  await pool(rest,6,async p=>{const r=await mp(`/api/vocabularies/${code}?perpage=100&page=${p}`);if(r.ok)list=list.concat(r.data.conceptResults.concepts)});
+  const byCode=new Map(),byLabel=new Map(),byLower=new Map();
+  for(const c of list){byCode.set(c.code,c);byLower.set(c.code.toLowerCase(),c);byLabel.set(String(c.label).toLowerCase(),c)}
+  return {code,list,byCode,byLabel,byLower};
+}
+async function ensureVocab(){
+  if(S.vc[S.env])return S.vc[S.env];
+  runMsg('Loading vocabularies from '+env().label+'…');
+  const out={};
+  await pool(Object.entries(VOCAB_OF),4,async([field,code])=>{out[field]=await loadVocab(code)});
+  out.prompt=buildVocabPrompt(out);
+  S.vc[S.env]=out;return out;
+}
+function buildVocabPrompt(v){
+  const rc=v['resource-category'],lab=c=>rc.byCode.get(c)?.label;
+  const rcl=rc.list.filter(c=>!c.code.startsWith('supercategory-')).map(c=>{
+    const parts=c.code.split('-');let path=c.label;
+    if(parts[0]==='category')path=`${lab('supercategory-'+parts[1])||parts[1]} › ${c.label}`;
+    if(parts[0]==='subcategory')path=`${lab('supercategory-'+parts[1])||parts[1]} › ${lab(`category-${parts[1]}-${parts[2]}`)||parts[2]} › ${c.label}`;
+    return `${c.code} | ${path}`;
+  });
+  const L=(f,filter=()=>true)=>v[f].list.filter(filter).map(c=>`${c.code} | ${c.label}`).join('\n');
+  return `## activity (TaDiRAH 2)\n${L('activity')}\n\n## discipline (ÖFOS; you may also use a 6-digit child code if certain)\n${L('discipline',c=>c.code.length<=4)}\n\n## intended-audience\n${L('intended-audience')}\n\n## resource-category (EOSC)\n${rcl.join('\n')}\n\n## technology-readiness-level\n${L('technology-readiness-level')}\n\n## publication-type\n${L('publication-type')}`;
+}
+async function langConcept(code){
+  code=String(code).toLowerCase().trim();
+  if(!/^[a-z]{3}$/.test(code))return null;
+  const key=S.env+':'+code;
+  if(!S.lang.has(key)){const r=await mp(`/api/vocabularies/iso-639-3/concepts/${code}`);S.lang.set(key,r.ok?r.data:null)}
+  return S.lang.get(key);
+}
+
+/* ---------- live score (same profile as sshompitor) ---------- */
+function hasField(it,f,generic){
+  if(generic)return nonEmpty(it[f]);
+  return (it.properties||[]).some(p=>p?.type?.code===f&&(nonEmpty(p.value)||nonEmpty(p.concept)))||nonEmpty(it[f]);
+}
+function liveCheck(it){
+  const prof=PROFILE[it.category];if(!prof)return {missing:[],score:0};
+  const missing=[];let total=0;
+  for(const [g,fs] of Object.entries(prof))for(const f of fs){total++;if(!hasField(it,f,g===G))missing.push(g+'::'+f)}
+  return {missing,score:Math.floor((total-missing.length)/total*100)};
+}
+const missingNames=it=>new Set(it.check.missing.map(m=>m.split('::')[1]));
+
+/* ---------- suggestions ---------- */
+function addSug(it,s){
+  const val=s.concept?s.concept.code:String(s.value);
+  const key=s.field+'|'+(s.service||'')+'|'+val.toLowerCase();
+  const ex=it.sugs.find(x=>x.key===key);
+  if(ex){ex.srcs.add(s.src);if(CONF_RANK[s.conf]>CONF_RANK[ex.conf])ex.conf=s.conf;if(s.reason&&!ex.reason.includes(s.reason))ex.reason=(ex.reason?ex.reason+' · ':'')+s.reason;return}
+  const on=s.conf!=='low'&&!s.isNew&&!(SINGLE.has(s.field)&&it.sugs.some(x=>x.field===s.field&&x.on));
+  it.sugs.push({...s,key,id:++S.sid,srcs:new Set([s.src]),reason:s.reason||'',on,written:false});
+}
+const conceptSug=(field,c,src,conf,reason)=>({field,concept:{code:c.code,label:c.label,vocab:c.vocabulary?.code||VOCAB_OF[field]},src,conf,reason});
+const slug=s=>String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+function matchKeyword(v,word){
+  const kw=v.keyword,w=String(word).trim();
+  return kw.byLabel.get(w.toLowerCase())||kw.byLower.get(slug(w))||kw.byLabel.get(w.toLowerCase().replace(/-/g,' '))||null;
+}
+const urlsOf=it=>[...(it.accessibleAt||[]),...(it.externalIds||[]).map(e=>e.identifierService?.code==='GitHub'?'https://github.com/'+e.identifier:String(e.identifier||''))];
+
+async function suggestGitHub(e,need,v){
+  const it=e.live;
+  const m=urlsOf(it).map(u=>String(u).match(/github\.com\/([\w.-]+)\/([\w.-]+)/i)).find(x=>x&&!/^(orgs|topics|sponsors|features|about)$/i.test(x[1]));
+  if(!m)return;
+  const repo=`${m[1]}/${m[2].replace(/\.git$/,'')}`;
+  if(need.has('externalIds'))addSug(e,{field:'externalIds',kind:'externalId',service:'GitHub',value:repo,src:'GitHub',conf:'high',reason:'repository linked from the item'});
+  const want=['license','keyword','see-also','version'].some(f=>need.has(f));
+  if(!want||S.ghLimited)return;
+  const h={Accept:'application/vnd.github+json'};const gt=$('ghTok').value.trim();if(gt)h.Authorization='Bearer '+gt;
+  if(!S.gh.has(repo))S.gh.set(repo,getJSON('https://api.github.com/repos/'+repo,{headers:h}));
+  const r=await S.gh.get(repo);
+  if(r.status===403||r.status===429){S.ghLimited=true;log('GET','api.github.com',r.status,'rate limit reached; add a GitHub token');return}
+  if(!r.ok)return;
+  const d=r.data;
+  const spdx=d.license?.spdx_id;
+  if(need.has('license')&&spdx&&spdx!=='NOASSERTION'){const c=v.license.byLower.get(spdx.toLowerCase());if(c)addSug(e,conceptSug('license',c,'GitHub','high',`repository licence ${spdx}`))}
+  if(need.has('keyword'))for(const t of (d.topics||[]).slice(0,10)){const c=matchKeyword(v,t);if(c)addSug(e,conceptSug('keyword',c,'GitHub','medium','repository topic'))}
+  if(need.has('see-also')&&/^https:\/\//.test(d.homepage||'')&&!(it.accessibleAt||[]).some(u=>u.replace(/\/$/,'')===d.homepage.replace(/\/$/,'')))
+    addSug(e,{field:'see-also',value:d.homepage,src:'GitHub',conf:'medium',reason:'repository homepage'});
+  if(need.has('version')&&it.category==='tool-or-service'){
+    const rr=await getJSON(`https://api.github.com/repos/${repo}/releases/latest`,{headers:h});
+    if(rr.ok&&rr.data?.tag_name)addSug(e,{field:'version',value:rr.data.tag_name,src:'GitHub',conf:'medium',reason:`latest release, ${String(rr.data.published_at||'').slice(0,10)}`});
+  }
+}
+
+function findDOI(it){
+  for(const e of it.externalIds||[])if(e.identifierService?.code==='doi')return String(e.identifier).replace(/^https?:\/\/(dx\.)?doi\.org\//i,'');
+  const hay=[...(it.accessibleAt||[]),it.description||''].join(' ');
+  const m=hay.match(/\b(10\.\d{4,9}\/[^\s"<>)\]]+)/);return m?m[1].replace(/[.,;]+$/,''):null;
+}
+const PUBTYPE={'journal-article':'Article','proceedings-article':'Conference','posted-content':'Pre-Print',book:'Book',monograph:'Book','edited-book':'Book',journal:'Journal'};
+async function suggestDOI(e,need,v){
+  const it=e.live;
+  const doi=findDOI(it);if(!doi)return;
+  if(need.has('externalIds')&&!(it.externalIds||[]).some(e=>e.identifierService?.code==='doi'))addSug(e,{field:'externalIds',kind:'externalId',service:'doi',value:doi,src:'DOI',conf:'high',reason:'DOI found in the item'});
+  const bib=['publisher','year','journal','conference','volume','issue','pages','publication-type'].filter(f=>need.has(f));
+  if(!bib.length)return;
+  const add=(f,val,src)=>{if(need.has(f)&&val!=null&&String(val).trim())addSug(e,{field:f,value:String(val).trim(),src,conf:'high',reason:`${src} record for ${doi}`})};
+  const r=await getJSON('https://api.crossref.org/works/'+encodeURIComponent(doi));
+  if(r.ok&&r.data?.message){
+    const m=r.data.message,cont=(m['container-title']||[])[0],yr=(m.issued?.['date-parts']||[[]])[0][0];
+    add('publisher',m.publisher,'Crossref');add('year',yr,'Crossref');
+    if(m.type==='journal-article')add('journal',cont,'Crossref');
+    if(m.type==='proceedings-article')add('conference',cont,'Crossref');
+    add('volume',m.volume,'Crossref');add('issue',m.issue,'Crossref');add('pages',m.page,'Crossref');
+    const pt=PUBTYPE[m.type],c=pt&&v['publication-type'].byCode.get(pt);
+    if(need.has('publication-type')&&c)addSug(e,conceptSug('publication-type',c,'Crossref','high',`Crossref type ${m.type}`));
+    return;
+  }
+  const d=await getJSON('https://api.datacite.org/dois/'+encodeURIComponent(doi));
+  if(d.ok&&d.data?.data?.attributes){const a=d.data.data.attributes;add('publisher',typeof a.publisher==='object'?a.publisher?.name:a.publisher,'DataCite');add('year',a.publicationYear,'DataCite')}
+}
+
+function suggestText(e,need,v){
+  const it=e.live;
+  const hay=' '+`${it.label} ${it.description||''}`.toLowerCase().replace(/\s+/g,' ')+' ';
+  const hit=l=>{l=String(l).toLowerCase();return l.length>=5&&!STOP.has(l)&&new RegExp(`[^a-z0-9]${l.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}[^a-z0-9]`).test(hay)};
+  if(need.has('activity')){let n=0;for(const c of v.activity.list)if(n<4&&hit(c.label)){n++;addSug(e,conceptSug('activity',c,'Text match','low',`“${c.label}” appears in the description`))}}
+  if(need.has('keyword')){let n=0;for(const c of v.keyword.list)if(n<5&&hit(c.label)){n++;addSug(e,conceptSug('keyword',c,'Text match','low',`“${c.label}” appears in the description`))}}
+}
+
+const SYS=v=>`You curate metadata for the SSH Open Marketplace, a catalogue of tools, training materials, publications, datasets and workflows for the social sciences and humanities. For each catalogue item in the request you propose values for fields that are currently empty.
+
+Rules
+- Propose a field only when the item's own label, description, URLs or existing properties give evidence for it. Leaving a field out is better than guessing.
+- Descriptions may be in any language; judge them in that language, but write keywords in English.
+- Concept fields take codes from the lists below only. Never invent codes.
+- keyword: 2 to 6 short English subject keywords in lowercase, specific to the item (not "tool", "data", "research").
+- language: ISO 639-3 codes for the language(s) of the resource's content or interface, or for a tool the languages it processes. Use "eng" only when the resource itself is clearly English-language.
+- license: an SPDX identifier, and only when the text names the licence.
+- technology-readiness-level: only for software with clear maturity signals (version numbers, production use, maintained service).
+- discipline: 1 to 3 codes, the most specific that fit.
+- resource-category: 1 or 2 codes; prefer subcategory codes.
+- confidence: "high" when the text states it, "medium" when strongly implied, "low" otherwise.
+- Only answer for the fields listed in each item's fieldsToFill.
+
+Answer with one JSON object and nothing else, keyed by each item's id:
+{"items":{"<id>":{"<field>":{"values":["<code or text>"],"confidence":"high|medium|low","reason":"<at most 15 words>"}}}}
+Give an empty object for an item with no evidence.
+
+# Allowed codes (code | label)
+${v.prompt}`;
+
+/* ---------- GWDG Chat AI (SAIA, OpenAI-compatible /chat/completions) ---------- */
+/* First available wins: strong multilingual instruct models before reasoning or small ones. */
+const AI_PREF=['mistral-large-3-675b-instruct-2512','qwen3.5-397b-a17b','qwen3-235b-a22b','openai-gpt-oss-120b','qwen3-30b-a3b-instruct-2507','llama-3.3-70b-instruct','meta-llama-3.1-8b-instruct'];
+const AI_SKIP=/embed|e5-|whisper|flux|image|internvl|-vl-|omni|medgemma|coder|devstral|teuken/i;
+const aiBase=()=>$('aiBase').value.trim().replace(/\/+$/,'');
+const aiKey=()=>$('aiKey').value.trim();
+const aiHead=()=>({'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+aiKey()});
+function parseReset(v){
+  if(v==null||v==='')return null;
+  if(/^\d+(\.\d+)?$/.test(v))return +v;
+  let t=0;for(const [,n,u] of String(v).matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g))t+=+n*({ms:.001,s:1,m:60,h:3600}[u]);
+  if(t)return t;const d=Date.parse(v);return isNaN(d)?null:Math.max(0,(d-Date.now())/1000);
+}
+function readQuota(h){
+  const q={};
+  for(const w of ['10s','minute','hour','day','month']){
+    const rem=h.get(`x-ratelimit-remaining-requests-${w}`)??h.get(`x-ratelimit-remaining-${w}`);
+    if(rem==null)continue;
+    q[w]={rem:+rem,lim:+(h.get(`x-ratelimit-limit-requests-${w}`)??h.get(`x-ratelimit-limit-${w}`)),reset:parseReset(h.get(`x-ratelimit-reset-requests-${w}`))};
+  }
+  if(Object.keys(q).length){S.quota=q;renderQuota()}
+}
+function renderQuota(extra){
+  const q=S.quota||{},parts=Object.entries(q).filter(([w])=>w!=='month').map(([w,x])=>`${w==='10s'?'10 s':w}: ${x.rem}/${x.lim}`);
+  $('aiMsg').className='msg';$('aiMsg').textContent=(extra?extra+' ':'')+(parts.length?'Requests left · '+parts.join(' · '):'');
+}
+async function aiFetch(body){
+  for(let tries=0;tries<6&&!S.stop;tries++){
+    const q=S.quota||{};
+    for(const w of ['hour','day'])if(q[w]&&q[w].rem<=0){const mins=q[w].reset?Math.ceil(q[w].reset/60):null;throw new Error(`Chat AI ${w} quota used up${mins?`, resets in about ${mins} min`:''}`)}
+    for(const w of ['10s','minute'])if(q[w]&&q[w].rem<=0){const wait=(q[w].reset??(w==='10s'?10:60))+1;runMsg(`Chat AI rate limit: waiting ${Math.ceil(wait)} s…`);await sleep(wait*1000);q[w].rem=1}
+    const r=await getJSON(aiBase()+'/chat/completions',{method:'POST',timeout:180000,headers:aiHead(),body:JSON.stringify(body)});
+    readQuota(r.headers);
+    if(r.status===401||r.status===403)throw new Error('Chat AI rejected the API key (HTTP '+r.status+')');
+    if(r.status===429){const wait=parseReset(r.headers.get('retry-after'))??15*(tries+1);runMsg(`Chat AI rate limit: waiting ${Math.ceil(wait)} s…`);await sleep(wait*1000);continue}
+    if(r.status===400&&body.response_format){delete body.response_format;S.noJsonMode=true;continue} /* endpoint or model without JSON mode */
+    if(r.status===0||r.status>=500){await sleep(5000*(tries+1));continue}
+    return r;
+  }
+  return {ok:false,status:'gave up',data:null};
+}
+async function loadModels(){
+  if(!aiKey()){$('aiMsg').className='msg bad';$('aiMsg').textContent='Paste your Chat AI API key first.';return}
+  $('aiMsg').className='msg';$('aiMsg').textContent='Asking Chat AI for its models…';
+  const r=await getJSON(aiBase()+'/models',{headers:aiHead()});
+  readQuota(r.headers);
+  if(!r.ok||!Array.isArray(r.data?.data)){$('aiMsg').className='msg bad';$('aiMsg').textContent=r.status===401?'Chat AI rejected the API key.':`Could not list models (HTTP ${r.status}).`;return}
+  const ids=r.data.data.map(m=>m.id).filter(id=>!AI_SKIP.test(id)).sort();
+  const rec=AI_PREF.find(m=>ids.includes(m));
+  $('aiModels').innerHTML=ids.map(id=>`<option value="${esc(id)}">${id===rec?'recommended':''}</option>`).join('');
+  const cur=$('aiModel').value.trim();
+  if(!ids.includes(cur)&&rec){$('aiModel').value=rec;ls.set('sshompCurator.chatModel',rec)}
+  S.models=ids;
+  renderQuota(`Key works · ${ids.length} chat models · using ${$('aiModel').value}${ids.includes($('aiModel').value)?'':' (not in the list!)'}.`);
+}
+function applyAI(it,ask,fields,v){
+  return (async()=>{
+    let dropped=0;
+    for(const [f,o] of Object.entries(fields||{})){
+      if(!ask.includes(f)||!o||!Array.isArray(o.values))continue;
+      const conf=CONF_RANK[o.confidence]!=null?o.confidence:'low',reason=String(o.reason||'').slice(0,140);
+      for(const val of o.values.slice(0,6)){
+        if(f==='keyword'){
+          const c=matchKeyword(v,val);
+          if(c)addSug(it,conceptSug('keyword',c,'Chat AI',conf,reason));
+          else if(slug(val))addSug(it,{field:'keyword',concept:{code:slug(val),label:String(val).trim().toLowerCase(),vocab:'sshoc-keyword'},isNew:true,src:'Chat AI',conf:'low',reason:'new keyword: '+reason});
+        }else if(f==='language'){
+          const c=await langConcept(val);c?addSug(it,conceptSug('language',c,'Chat AI',conf,reason)):dropped++;
+        }else{
+          const vv=v[f],c=vv&&(vv.byCode.get(String(val))||vv.byLower.get(String(val).toLowerCase())||vv.byLabel.get(String(val).toLowerCase()));
+          c?addSug(it,conceptSug(f,c,'Chat AI',conf,reason)):dropped++;
+        }
+      }
+    }
+    if(dropped)it.note=`${dropped} Chat AI value${dropped>1?'s':''} not in the vocabulary, dropped`;
+  })();
+}
+const aiAsk=it=>AI_FIELDS.filter(f=>missingNames(it).has(f)&&!(f==='technology-readiness-level'&&it.live.category!=='tool-or-service'));
+function aiItem(it){
+  const props={};for(const p of it.live.properties||[]){const k=p.type?.code;if(!k)continue;(props[k]=props[k]||[]).push(p.concept?.label||p.value)}
+  return {id:it.row.pid,category:it.live.category,label:it.live.label,description:String(it.live.description||'').replace(/\s+/g,' ').slice(0,2500),accessibleAt:it.live.accessibleAt,source:it.live.source?.label,existingProperties:props,fieldsToFill:aiAsk(it)};
+}
+const parseAnswer=txt=>{
+  txt=String(txt||'').replace(/<think>[\s\S]*?<\/think>/g,'').replace(/```(?:json)?/g,'');
+  return JSON.parse(txt.slice(txt.indexOf('{'),txt.lastIndexOf('}')+1));
+};
+/* One request for a group of items; results are spread back onto each item. */
+async function suggestAIGroup(group,v){
+  const model=$('aiModel').value.trim(),items=group.map(aiItem);
+  let user=JSON.stringify({items});
+  if(/^qwen3-(235b-a22b|32b)$/.test(model))user+='\n/no_think'; /* hybrid Qwen3: skip the thinking pass */
+  const body={model,temperature:0.2,max_tokens:Math.min(8000,700*group.length+800),messages:[{role:'system',content:SYS(v)},{role:'user',content:user}]};
+  if(!S.noJsonMode)body.response_format={type:'json_object'};
+  const r=await aiFetch(body);
+  log('POST',aiBase().replace('https://','')+'/chat/completions',r.status,`${model} · ${group.length} item(s)`);
+  if(!r.ok){for(const it of group)it.note=`Chat AI: HTTP ${r.status}`;return}
+  const msg=r.data?.choices?.[0]?.message||{};
+  let out;try{out=parseAnswer(msg.content)}catch(e){for(const it of group)it.note='Chat AI answer was not valid JSON';return}
+  const byId=out.items||(group.length===1?{[group[0].row.pid]:out.fields||out}:{});
+  for(const it of group)await applyAI(it,aiAsk(it),byId[it.row.pid],v);
+}
+
+/* ---------- batch run ---------- */
+function getItem(row){
+  if(!S.items.has(row.pid))S.items.set(row.pid,{row,status:'Not fetched',cls:'',live:null,check:null,sugs:[],note:''});
+  return S.items.get(row.pid);
+}
+async function runBatch(){
+  if(S.running)return;
+  const rows=batchRows();if(!rows.length)return;
+  S.running=true;S.stop=false;S.aiErr='';$('bStop').hidden=false;renderNav();
+  let v;try{v=await ensureVocab()}catch(e){runMsg('Could not load vocabularies: '+e.message);S.running=false;$('bStop').hidden=true;renderNav();return}
+  let done=0;const total=rows.length;prog(0);
+  const useAI=$('srcAi').checked&&aiKey()&&$('aiModel').value.trim();
+  runMsg(`Fetching ${total} items from ${env().label}…`);
+  const fresh=[];
+  await pool(rows,6,async row=>{
+    const it=getItem(row);
+    if(it.sugs.some(s=>s.written)){done++;prog(done/total);return}
+    it.status='Fetching';it.cls='';it.sugs=[];it.note='';sched();
+    const r=await mp(`/api/${CAT_PATH[row.cat]}/${row.pid}`);
+    if(!r.ok){it.status=r.status===404?(S.env==='stage'?'Not on stage':'Not found'):`Error ${r.status}`;it.cls='bad';done++;prog(done/total);sched();return}
+    it.live=r.data;it.check=liveCheck(r.data);
+    const need=missingNames(it);
+    it.status='Suggesting';sched();
+    try{
+      if($('srcGh').checked)await suggestGitHub(it,need,v).catch(()=>{});
+      if($('srcDoi').checked)await suggestDOI(it,need,v).catch(()=>{});
+      if($('srcText').checked)suggestText(it,need,v);
+    }catch(e){it.note=String(e.message||e)}
+    fresh.push(it);setStatus(it);
+    done++;prog(done/total*(useAI?.3:1));sched();
+  });
+  if(useAI&&!S.stop){
+    const todo=rows.map(r=>S.items.get(r.pid)).filter(it=>fresh.includes(it)&&aiAsk(it).length);
+    const per=+$('aiPer').value||5,groups=[];for(let i=0;i<todo.length;i+=per)groups.push(todo.slice(i,i+per));
+    for(let g=0;g<groups.length&&!S.stop;g++){
+      runMsg(`Asking Chat AI (${$('aiModel').value.trim()}): request ${g+1} of ${groups.length}…`);
+      for(const it of groups[g]){it.status='Asking Chat AI';sched()}
+      try{await suggestAIGroup(groups[g],v)}
+      catch(e){runMsg(e.message+'; the remaining items keep their other suggestions.');for(const it of groups.slice(g).flat())setStatus(it);S.aiErr=e.message;break}
+      for(const it of groups[g])setStatus(it);
+      prog(.3+.7*(g+1)/groups.length);sched();
+    }
+  }
+  S.running=false;$('bStop').hidden=true;
+  const withS=rows.filter(r=>S.items.get(r.pid)?.sugs.length).length;
+  runMsg(S.stop?'Stopped.':`Done: proposals for ${withS} of ${total} items.${S.ghLimited?' GitHub rate limit was reached; add a GitHub token for the rest.':''}${S.aiErr?' '+S.aiErr+'.':''}`);
+  renderAll();
+}
+function setStatus(it){
+  const nOn=it.sugs.filter(s=>s.on).length;
+  it.status=it.sugs.length?`${nOn} of ${it.sugs.length} selected`:(it.check.missing.some(m=>AUTO_FIELDS.has(m.split('::')[1]))?'No evidence found':'Manual fields only');
+  it.cls=it.sugs.length?'ok':'warn';
+}
+function prog(f){$('prog').style.width=Math.round(f*100)+'%'}
+function runMsg(t){$('runMsg').textContent=t}
+let rq=0;function sched(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;renderTable();renderDock()})}
+
+/* ---------- payload ---------- */
+function applySugs(item,sugs){
+  const p=structuredClone(item);p.properties=p.properties||[];p.externalIds=p.externalIds||[];
+  const applied=[],skipped=[];
+  for(const s of sugs){
+    if(s.kind==='externalId'){
+      const norm=x=>String(x).toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//,'');
+      if(p.externalIds.some(e=>e.identifierService?.code===s.service&&norm(e.identifier)===norm(s.value))){skipped.push([s,'already there']);continue}
+      p.externalIds.push({identifierService:{code:s.service},identifier:String(s.value)});applied.push(s);continue;
+    }
+    if(s.field==='version'&&p.category==='tool-or-service'){
+      if(nonEmpty(p.version)){skipped.push([s,'version already set']);continue}
+      p.version=String(s.value);applied.push(s);continue;
+    }
+    const same=p.properties.filter(x=>x.type?.code===s.field);
+    if(SINGLE.has(s.field)&&same.length){skipped.push([s,'field already filled']);continue}
+    if(s.concept){
+      if(same.some(x=>x.concept?.code===s.concept.code)){skipped.push([s,'already there']);continue}
+      p.properties.push({type:{code:s.field},concept:{code:s.concept.code,vocabulary:{code:s.concept.vocab}}});
+    }else{
+      const val=String(s.value).trim();if(!val){skipped.push([s,'empty']);continue}
+      if(s.field==='year'&&!/^\d{4}$/.test(val)){skipped.push([s,'year must be 4 digits']);continue}
+      if(same.some(x=>String(x.value).trim()===val)){skipped.push([s,'already there']);continue}
+      p.properties.push({type:{code:s.field},value:val});
+    }
+    applied.push(s);
+  }
+  return {payload:p,applied,skipped};
+}
+const selected=it=>it.sugs.filter(s=>s.on&&!s.written);
+const pending=()=>[...S.items.values()].filter(it=>it.live&&selected(it).length);
+
+async function ensureKeyword(s){
+  const g=await mp(`/api/vocabularies/sshoc-keyword/concepts/${encodeURIComponent(s.concept.code)}`);
+  if(g.ok)return true;
+  const r=await mp('/api/vocabularies/sshoc-keyword/concepts',{method:'POST',auth:true,body:{code:s.concept.code,label:s.concept.label}});
+  log(r.simulated?'TEST':'POST','/api/vocabularies/sshoc-keyword/concepts',r.simulated?'—':r.status,`${r.simulated?'would create':'new'} keyword “${s.concept.label}”`);
+  return r.ok;
+}
+async function writeItem(it){
+  const path=`/api/${CAT_PATH[it.row.cat]}/${it.row.pid}`;
+  it.status='Writing';it.cls='';sched();
+  const fresh=await mp(path);
+  if(!fresh.ok){it.status=`Re-read failed ${fresh.status}`;it.cls='bad';log('GET',path,fresh.status);return false}
+  let sugs=selected(it);
+  const test=S.test,keep=[];
+  for(const s of sugs){if(s.isNew&&!(await ensureKeyword(s))){it.note=`Could not create keyword “${s.concept.label}”`;continue}keep.push(s)}
+  const {payload,applied,skipped}=applySugs(fresh.data,keep);
+  if(!test)for(const [s,why] of skipped){s.written=true;s.on=false;s.reason=(s.reason?s.reason+' · ':'')+'skipped: '+why}
+  if(!applied.length){it.status='Nothing new to write';it.cls='warn';log('—',path,'skip','all selected values already present');return true}
+  const r=await mp(path,{method:'PUT',auth:true,body:payload});
+  if(r.simulated){
+    /* nothing changes locally either, so the same selection can be tested again or written for real */
+    const before=it.check.score,after=liveCheck(payload).score;
+    it.status=`Test: would write ${applied.length} · ${before} → ${after}`;it.cls='ok';it.lastPayload=payload;
+    log('TEST',path,'—',`PUT not sent; ${applied.length} field(s): ${[...new Set(applied.map(s=>s.field))].join(', ')}${skipped.length?` · ${skipped.length} skipped`:''}`);
+    return true;
+  }
+  log('PUT',path,r.status,r.ok?`${applied.length} field(s): ${[...new Set(applied.map(s=>s.field))].join(', ')} → ${r.data?.status||''}`:String(typeof r.data==='string'?r.data:JSON.stringify(r.data)).slice(0,300));
+  if(!r.ok){it.status=`Write failed ${r.status}`;it.cls='bad';it.note=typeof r.data==='object'?JSON.stringify(r.data?.errors||r.data).slice(0,300):String(r.data).slice(0,300);return false}
+  for(const s of applied)s.written=true;
+  it.live=r.data;const before=it.check.score;it.check=liveCheck(r.data);
+  it.status=`Written · ${before} → ${it.check.score}${r.data.status&&r.data.status!=='approved'?' ('+r.data.status+')':''}`;it.cls='ok';
+  markDone(it.row.pid);return true;
+}
+async function writeAll(){
+  const test=S.test,list=pending();
+  S.confirming=false;S.running=true;S.stop=false;$('bStop').hidden=false;renderReview();renderNav();
+  let ok=0;prog(0);
+  for(let i=0;i<list.length&&!S.stop;i++){if(await writeItem(list[i]))ok++;prog((i+1)/list.length);sched()}
+  S.running=false;$('bStop').hidden=true;
+  runMsg(test?`Test run finished: ${ok} of ${list.length} items would be updated on ${env().label}. Nothing was written; see the session log.`:`Write finished: ${ok} of ${list.length} items updated on ${env().label}.`);
+  renderAll();
+}
+
+/* ---------- rendering ---------- */
+function gauge(snap,live){
+  const s=live!=null?live:snap;
+  return `<div class="gauge"><span class="bar"><i style="width:${s}%"></i></span><span>${snap}${live!=null&&live!==snap?` → <span class="to">${live}</span>`:''}</span></div>`;
+}
+function sugRow(s){
+  const val=s.concept?esc(s.concept.label)+(String(s.concept.label).toLowerCase()!==String(s.concept.code).toLowerCase()?` <span class="mute mono">${esc(s.concept.code)}</span>`:'')
+    :`<input data-val="${s.id}" value="${esc(s.value)}" aria-label="${esc(s.field)} value"${s.written?' disabled':''}>`;
+  const tags=[...s.srcs].map(x=>`<span class="tag">${esc(x)}</span>`).join('')+`<span class="tag conf-${s.conf}">${s.conf}</span>`+(s.isNew?'<span class="tag new">creates keyword</span>':'')+(s.written?'<span class="tag conf-high">written</span>':'');
+  return `<label class="sug${s.written?' done':''}"><input type="checkbox" data-sid="${s.id}"${s.on?' checked':''}${s.written?' disabled':''}><span><span class="f">${esc(s.field)}</span><br><span class="v">${val}</span></span><span class="meta">${tags}</span>${s.reason?`<span class="why">${esc(s.reason)}</span>`:''}</label>`;
+}
+function detail(it){
+  const r=it.row,live=it.live,mpUrl=`${env().mp}/${r.cat}/${encodeURIComponent(r.pid)}`;
+  if(!live)return `<tr class="det"><td colspan="6"><p class="msg">Not fetched yet. Use “Fetch &amp; suggest”. <a href="${esc(mpUrl)}" target="_blank" rel="noopener">Open on the Marketplace</a></p></td></tr>`;
+  const d=String(live.description||'').replace(/\s+/g,' ');
+  const links=[`<a href="${esc(mpUrl)}" target="_blank" rel="noopener">Marketplace page</a>`,`<a href="${esc(mpUrl)}/edit" target="_blank" rel="noopener">Edit form</a>`,
+    ...(live.accessibleAt||[]).filter(u=>/^https?:\/\//.test(u)).slice(0,3).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//,'').slice(0,48))}</a>`)].join('');
+  const gaps=it.check.missing.map(m=>{const f=m.split('::')[1];return `<span class="gap${AUTO_FIELDS.has(f)?'':' man'}" title="${esc(m)}">${esc(f)}</span>`}).join('');
+  const order=f=>{const i=it.check.missing.findIndex(m=>m.endsWith('::'+f));return i<0?99:i};
+  const sorted=[...it.sugs].sort((a,b)=>order(a.field)-order(b.field)||CONF_RANK[b.conf]-CONF_RANK[a.conf]);
+  const sugs=sorted.length?sorted.map(sugRow).join(''):'<p class="msg">No proposals. Dashed fields need a person: contributors, media, relations and the like.</p>';
+  return `<tr class="det"><td colspan="6"><div class="grid">
+    <div><p class="desc">${esc(d.slice(0,520))}${d.length>520?'…':''}</p><div class="links">${links}</div>
+      <div class="gaps">${gaps||'<span class="msg ok">Complete</span>'}</div>${it.note?`<p class="msg" style="margin-top:8px">${esc(it.note)}</p>`:''}</div>
+    <div><div class="row" style="margin-bottom:6px"><button class="l" data-all="${esc(r.pid)}">Select all</button><button class="l" data-none="${esc(r.pid)}">Select none</button><button class="l" data-prev="${esc(r.pid)}">Show payload</button></div>
+      <div class="sugs">${sugs}</div><div data-pre="${esc(r.pid)}"></div></div></div></td></tr>`;
+}
+function renderTable(){
+  const rows=batchRows();
+  $('empty').hidden=!!rows.length;
+  $('empty').textContent=S.rows.length?'No items match these filters.':'No scores loaded yet. Load the latest sshompitor scores above.';
+  $('tb').innerHTML=rows.map(r=>{
+    const it=S.items.get(r.pid),open=S.open.has(r.pid);
+    const miss=it?.check?it.check.missing.length:r.missing.length,nS=it?it.sugs.filter(s=>s.on&&!s.written).length:0;
+    return `<tr class="it${open?' open':''}" data-pid="${esc(r.pid)}" aria-expanded="${open}"><td><b>${esc(r.label)}</b><br><span class="mute mono">${esc(r.pid)}</span>${r.src?` <span class="mute">· ${esc(r.src)}</span>`:''}</td>
+      <td>${esc(CAT_LABEL[r.cat]||r.cat)}</td><td>${gauge(r.score,it?.check?.score)}</td><td class="num">${miss}</td><td class="num">${it?.sugs.length?`${nS} / ${it.sugs.length}`:'—'}</td>
+      <td><span class="st ${it?.cls||''}">${esc(it?.status||'Not fetched')}</span></td></tr>`+(open&&it?detail(it):open?detail(getItem(r)):'');
+  }).join('');
+}
+function renderNav(){
+  const n=ranked().length,pages=Math.max(1,Math.ceil(n/BATCH));
+  if(S.off>=n)S.off=Math.max(0,n-BATCH);
+  $('batchLbl').textContent=S.rows.length?`Batch ${Math.floor(S.off/BATCH)+1} of ${pages} · items ${n?S.off+1:0}–${Math.min(n,S.off+BATCH)} of ${n.toLocaleString()}`:'Load scores to start';
+  $('bPrev').disabled=S.running||S.off<=0;$('bNext').disabled=S.running||S.off+BATCH>=n;$('bRun').disabled=S.running||!n;
+  for(const id of ['fCat','fRank','fField','fSrc','fDone'])$(id).disabled=S.running;
+  for(const b of $('envSeg').children)b.disabled=S.running;
+  $('testMode').disabled=S.running;
+}
+function renderDock(){
+  const p=pending(),n=p.reduce((a,it)=>a+selected(it).length,0);
+  $('dockSum').textContent=(n?`${n} change${n>1?'s':''} selected in ${p.length} item${p.length>1?'s':''} · ${env().label}`:'No changes selected')+(S.test?' · test mode':'');
+  $('bReview').textContent=S.test?'Review & test':'Review & write';
+  $('bReview').disabled=!n||S.running;
+}
+function renderReview(){
+  const band=$('reviewBand'),p=pending();
+  if(band.hidden)return;
+  const n=p.reduce((a,it)=>a+selected(it).length,0);
+  $('revSum').textContent=n?`${n} changes in ${p.length} items, ${S.test?'simulated against':'written to'} ${env().label}`:'Nothing selected.';
+  $('bWrite').disabled=!n||S.running;$('bWrite').textContent=S.test?'Run test':'Write…';
+  $('revList').innerHTML=p.map(it=>`<li><b>${esc(it.row.label)}</b> <span class="mute mono">${esc(it.row.pid)}</span><div class="gaps">${selected(it).map(s=>`<span class="gap">${s.isNew?'+ new ':'+ '}${esc(s.field)}: ${esc(s.concept?s.concept.label:s.value)}</span>`).join('')}</div></li>`).join('');
+  const who=S.user?`${S.user.username} (${S.user.role})`:'no verified account';
+  $('confirm').innerHTML=S.confirming?`<div class="confirm"><p>Write ${n} changes to ${p.length} items on <b>${esc(env().label)}</b> (${esc(env().api.replace('https://',''))}) as ${esc(who)}? Each item is re-read just before writing and only values still missing are added.</p><button class="b ghost" id="bCancel">Cancel</button><button class="b env" id="bGo">Write to ${esc(env().label)}</button></div>`:'';
+}
+function renderAll(){renderNav();renderTable();renderDock();renderReview()}
+
+/* ---------- events ---------- */
+$('envSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.env!==S.env)setEnv(b.dataset.env)});
+$('btnVerify').addEventListener('click',verify);
+$('btnSignin').addEventListener('click',signin);
+$('btnSnap').addEventListener('click',loadSnapshot);
+$('snapFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d))throw new Error('expected a JSON array');setRows(d,f.name)}
+  catch(err){$('snapMsg').className='msg bad';$('snapMsg').textContent='Could not read that file: '+err.message}
+});
+for(const id of ['fCat','fRank','fField','fSrc','fDone'])$(id).addEventListener('change',()=>{S.off=0;S.open.clear();S.doneSnap=null;renderAll()});
+/* written items leave the list only when you move on, so results stay visible after a write */
+$('bPrev').addEventListener('click',()=>{S.doneSnap=null;S.off=Math.max(0,S.off-BATCH);S.open.clear();renderAll()});
+$('bNext').addEventListener('click',()=>{
+  const old=ranked(),nextPid=old[S.off+BATCH]?.pid;S.doneSnap=null;
+  const now=ranked(),i=nextPid?now.findIndex(r=>r.pid===nextPid):-1;
+  S.off=i>=0?i:Math.min(S.off+BATCH,Math.max(0,now.length-1));S.open.clear();renderAll()});
+$('bRun').addEventListener('click',runBatch);
+$('bStop').addEventListener('click',()=>{S.stop=true;runMsg('Stopping after the items in flight…')});
+$('tb').addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.dataset.all||t.dataset.none){const it=S.items.get(t.dataset.all||t.dataset.none);for(const s of it.sugs)if(!s.written)s.on=!!t.dataset.all;renderTable();renderDock();renderReview();return}
+  if(t.dataset.prev){
+    const it=S.items.get(t.dataset.prev),{payload,applied,skipped}=applySugs(it.live,selected(it));
+    const view={properties_added:payload.properties.slice((it.live.properties||[]).length),externalIds_added:payload.externalIds.slice((it.live.externalIds||[]).length),...(payload.version!==it.live.version?{version:payload.version}:{}),skipped:skipped.map(([s,w])=>`${s.field}: ${w}`)};
+    const box=document.querySelector(`[data-pre="${CSS.escape(t.dataset.prev)}"]`);box.innerHTML='<pre></pre>';box.firstChild.textContent=`PUT /api/${CAT_PATH[it.row.cat]}/${it.row.pid}  (${applied.length} additions to the full item record)\n`+JSON.stringify(view,null,2);return;
+  }
+  if(t.closest('a,input,button,label,.det'))return;
+  const tr=t.closest('tr.it');if(!tr)return;
+  const pid=tr.dataset.pid;S.open.has(pid)?S.open.delete(pid):S.open.add(pid);renderTable();
+});
+$('tb').addEventListener('change',e=>{
+  const id=+e.target.dataset.sid;if(!id)return;
+  for(const it of S.items.values())for(const s of it.sugs)if(s.id===id){
+    s.on=e.target.checked;
+    if(s.on&&SINGLE.has(s.field))for(const o of it.sugs)if(o!==s&&o.field===s.field&&!o.written)o.on=false;
+  }
+  renderTable();renderDock();renderReview();
+});
+$('tb').addEventListener('input',e=>{const id=+e.target.dataset.val;if(!id)return;for(const it of S.items.values())for(const s of it.sugs)if(s.id===id)s.value=e.target.value});
+$('bReview').addEventListener('click',()=>{$('reviewBand').hidden=false;S.confirming=false;renderReview();$('reviewBand').scrollIntoView({behavior:'smooth'})});
+$('testMode').addEventListener('change',e=>{
+  if(S.running){e.target.checked=S.test;return}
+  S.test=e.target.checked;document.documentElement.toggleAttribute('data-test',S.test);S.confirming=false;
+  renderStrip();renderAll();
+});
+$('bWrite').addEventListener('click',()=>{
+  if(S.test){writeAll();return}
+  if(!S.token){$('revSum').textContent='Verify a Marketplace token in step 1 before writing.';return}
+  S.confirming=true;renderReview();
+});
+$('confirm').addEventListener('click',e=>{if(e.target.id==='bCancel'){S.confirming=false;renderReview()}if(e.target.id==='bGo')writeAll()});
+$('bCopyLog').addEventListener('click',()=>{navigator.clipboard.writeText(S.log.join('\n')).then(()=>$('copyMsg').textContent='Copied.',()=>$('copyMsg').textContent='Copy failed; select the text instead.')});
+$('aiRemember').addEventListener('change',e=>{e.target.checked?ls.set('sshompCurator.chatKey',aiKey()):ls.del('sshompCurator.chatKey')});
+$('aiKey').addEventListener('change',()=>{if($('aiRemember').checked)ls.set('sshompCurator.chatKey',aiKey());S.quota=null;S.noJsonMode=false;if(aiKey())loadModels()});
+$('aiModel').addEventListener('change',e=>{ls.set('sshompCurator.chatModel',e.target.value.trim());S.noJsonMode=false;if(S.models&&!S.models.includes(e.target.value.trim())){$('aiMsg').className='msg bad';$('aiMsg').textContent=`“${e.target.value.trim()}” is not in this key's model list.`}});
+$('aiBase').addEventListener('change',e=>{ls.set('sshompCurator.chatBase',aiBase());S.quota=null;S.models=null});
+$('aiPer').addEventListener('change',e=>ls.set('sshompCurator.chatPer',e.target.value));
+$('btnModels').addEventListener('click',loadModels);
+$('aiModels').innerHTML=AI_PREF.map(m=>`<option value="${m}"></option>`).join('');
+
+{const k=ls.get('sshompCurator.chatKey');if(k){$('aiKey').value=k;$('aiRemember').checked=true}
+ for(const [id,key] of [['aiModel','chatModel'],['aiBase','chatBase'],['aiPer','chatPer']]){const x=ls.get('sshompCurator.'+key);if(x)$(id).value=x}
+ if(k)loadModels();}
+renderStrip();renderAll();
+}
+</script>
+</body>
+</html>
